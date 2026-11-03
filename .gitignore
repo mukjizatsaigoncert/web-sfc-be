@@ -2,7 +2,6 @@
 .env-bk
 .env.*
 !.env.example
-package-lock.json
 .env
 .remember
 .playwright-mcp
@@ -12,7 +11,7 @@ package-lock.json
 node_modules/
 
 # ---- Local tooling ----
-.claude/
+.claude
 .idea/
 .vscode/
 .DS_Store
@@ -32,4 +31,6 @@ nginx/certs/
 backups/
 .vercel
 .env*
-.agents/AGENTS.md
+.agents
+.superpowers
+.husky
