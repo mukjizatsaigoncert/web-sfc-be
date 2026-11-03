@@ -1,0 +1,33 @@
+# Overlay: co-host under web-sfc's nginx instead of running our own, and use
+# the shared MinIO instance sfc runs instead of our own storage
+# (see web-sfc/docker-compose.colocate.yml + web-sfc/nginx/conf.d/halal.conf).
+#
+# Usage:
+#   docker network create edge   # one-time, before first use
+#   docker compose -f docker-compose.yml -f docker-compose.colocate.yml up -d --build
+
+services:
+  frontend:
+    container_name: halal-frontend
+    networks:
+      - internal
+      - web
+      - edge
+
+  backend:
+    container_name: halal-backend
+    networks:
+      - internal
+      - edge
+    environment:
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
+
+  # sfc's nginx is the public entry point now — don't bind 80/443 here.
+  nginx:
+    profiles: ["never"]
+
+networks:
+  edge:
+    external: true

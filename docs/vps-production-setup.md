@@ -1,6 +1,6 @@
 # 🚀 VPS Production Setup Guide
 
-Hướng dẫn triển khai đầy đủ cho stack: **Next.js 15 + Strapi 5 + PostgreSQL + Redis + Nginx (brotli) + Cloudflare**
+Hướng dẫn triển khai đầy đủ cho stack: **Next.js 15 + Strapi 5 + PostgreSQL + Nginx (brotli) + Cloudflare**
 
 ---
 
@@ -109,7 +109,6 @@ nano /root/web-sfc-fe/.env
 
 **Các biến bắt buộc phải điền:**
 - `POSTGRES_PASSWORD` – mật khẩu DB
-- `REDIS_PASSWORD` – mật khẩu Redis
 - `APP_KEYS`, `API_TOKEN_SALT`, `ADMIN_JWT_SECRET`, `TRANSFER_TOKEN_SALT`, `JWT_SECRET`, `ENCRYPTION_KEY` – Strapi secrets
 - `REVALIDATE_SECRET` – webhook cache invalidation
 - `BACKEND_PUBLIC_URL`, `NEXT_PUBLIC_STRAPI_URL`, `NEXT_PUBLIC_SITE_URL` – URLs
@@ -250,16 +249,11 @@ ufw status
 ## Kiểm tra sau deploy
 
 ```bash
-cd /root/web-sfc-fe
-
-# Chạy monitor script
-bash scripts/monitor.sh
-
-# Kiểm tra từng phần
-bash scripts/monitor.sh health    # health endpoints
-bash scripts/monitor.sh redis     # Redis stats
-bash scripts/monitor.sh resources # CPU/RAM usage
-bash scripts/monitor.sh disk      # disk & volumes
+curl http://localhost:1337/api/health
+curl http://localhost:1337/api/health/ready
+curl http://localhost:3000/api/health
+docker compose ps
+docker stats --no-stream
 ```
 
 ---
@@ -311,11 +305,6 @@ docker compose ps                    # xem status
 docker compose logs <service-name>  # xem log chi tiết
 ```
 
-### Redis lỗi password
-```bash
-docker exec halal-redis-1 redis-cli -a $REDIS_PASSWORD ping
-```
-
 ### PostgreSQL không connect
 ```bash
 docker exec halal-postgres-1 pg_isready -U halal -d halal
@@ -333,18 +322,16 @@ docker compose exec nginx nginx -s reload
 
 Khi traffic tăng, các bước scale theo thứ tự:
 
-1. **Tăng RAM Redis**: Sửa `--maxmemory 512mb` trong `docker-compose.yml`
-2. **Tăng DB pool**: Thêm `DATABASE_POOL_MAX=20` vào `.env`
-3. **Scale backend**: Thêm nhiều replica Strapi + Nginx upstream load balance
-4. **Tách database**: Chuyển PostgreSQL ra server riêng / dùng managed DB
-5. **CDN uploads**: Chuyển từ local disk sang Cloudflare R2
+1. **Tăng DB pool**: Thêm `DATABASE_POOL_MAX=20` vào `.env`
+2. **Scale backend**: Thêm nhiều replica Strapi + Nginx upstream load balance
+3. **Tách database**: Chuyển PostgreSQL ra server riêng / dùng managed DB
+4. **Tách MinIO**: Chuyển MinIO data ra disk/volume riêng (hoặc server riêng) nếu dung lượng upload tăng nhanh
 
 ---
 
 ## Tham khảo thêm
 
-- [Cloudflare R2 migration](./cloudflare-setup.md)
+- [Cloudflare setup](./cloudflare-setup.md)
 - [Nginx config](../nginx/conf.d/halal.conf)
-- [Monitor script](../scripts/monitor.sh)
 - [Backup script](../scripts/backup-postgres.sh)
 

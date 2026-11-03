@@ -1,12 +1,10 @@
 /**
  * /api/health         — liveness  (no DB, used by Docker healthcheck)
  * /api/health/ready   — readiness (verifies DB is reachable)
- * /api/health/metrics — internal metrics: memory, Redis, DB pool
+ * /api/health/metrics — internal metrics: memory, DB pool
  *                       Protected: only accessible from localhost / private IP
  *                       or when METRICS_TOKEN env var matches Bearer token.
  */
-import { getRedisClient, CACHE_PREFIX } from '../../../middlewares/redis-cache';
-
 declare const strapi: any;
 
 const startedAt = Date.now();
@@ -49,23 +47,6 @@ export default {
       };
     }
 
-    // Quick Redis ping
-    try {
-      const redis = getRedisClient();
-      if (redis) {
-        await redis.ping();
-        checks.redis = { status: 'ok' };
-      } else {
-        checks.redis = { status: 'ok', message: 'disabled' };
-      }
-    } catch (err) {
-      // Redis is optional — don't fail readiness
-      checks.redis = {
-        status: 'fail',
-        message: err instanceof Error ? err.message : 'unknown',
-      };
-    }
-
     ctx.status = overall === 'ok' ? 200 : 503;
     ctx.body = { status: overall, checks, uptimeSeconds: Math.floor((Date.now() - startedAt) / 1000), timestamp: new Date().toISOString() };
   },
@@ -92,43 +73,6 @@ export default {
       heap_total_mb: Math.round(mem.heapTotal / 1024 / 1024),
       external_mb:   Math.round(mem.external / 1024 / 1024),
     };
-
-    // ── Redis ──
-    try {
-      const redis = getRedisClient();
-      if (redis && redis.status === 'ready') {
-        const info: string = await redis.info('stats');
-        const getVal = (key: string) => {
-          const m = info.match(new RegExp(`${key}:(\\d+)`));
-          return m ? parseInt(m[1], 10) : 0;
-        };
-        const hits   = getVal('keyspace_hits');
-        const misses = getVal('keyspace_misses');
-        const total  = hits + misses;
-
-        // Count cached API keys
-        let cachedKeys = 0;
-        let cursor = '0';
-        do {
-          const [next, keys] = await redis.scan(cursor, 'MATCH', `${CACHE_PREFIX}*`, 'COUNT', 100);
-          cursor = next;
-          cachedKeys += keys.length;
-        } while (cursor !== '0');
-
-        result.redis = {
-          status: 'connected',
-          hit_rate_pct: total > 0 ? Math.round((hits / total) * 100) : null,
-          hits,
-          misses,
-          cached_api_keys: cachedKeys,
-          ttl_seconds: parseInt(process.env.REDIS_CACHE_TTL ?? '60', 10),
-        };
-      } else {
-        result.redis = { status: redis ? `connecting (${redis?.status})` : 'disabled' };
-      }
-    } catch (err) {
-      result.redis = { status: 'error', message: err instanceof Error ? err.message : 'unknown' };
-    }
 
     // ── PostgreSQL ──
     try {

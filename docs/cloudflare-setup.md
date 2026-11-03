@@ -36,7 +36,7 @@ Vào **Caching → Cache Rules → Create rule**.
 | **Edge TTL** | Override origin, 30 days |
 | **Browser TTL** | Override origin, 7 days |
 
-### Rule 2 — API responses (dùng Redis TTL)
+### Rule 2 — API responses (dùng nginx Cache-Control TTL)
 | Field | Value |
 |-------|-------|
 | **Condition** | Hostname `api.halalsgm.vn` AND URI Path starts with `/api/` AND Request Method `GET` |
@@ -138,14 +138,11 @@ Nginx (origin)
  └──> Backend (Strapi)
           │
           ▼
-       Redis (in-memory cache, TTL=60s)
-          │ (cache miss)
-          ▼
        PostgreSQL
 ```
 
 **Tỷ lệ hit thực tế kỳ vọng:**
 - Static assets: ~99% hit tại Cloudflare
 - HTML pages: ~80-90% hit tại Cloudflare
-- API GET: ~70% hit tại Cloudflare + ~90% hit tại Redis (cache miss đến PG rất ít)
+- API GET: ~70% hit tại Cloudflare (cache miss đến PG qua thẳng Strapi, không còn lớp Redis)
 

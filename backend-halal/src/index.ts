@@ -1,6 +1,5 @@
 import type { Core } from '@strapi/strapi';
 import * as Sentry from '@sentry/node';
-import { flushApiCache } from './middlewares/redis-cache';
 
 function initSentry(strapi: Core.Strapi) {
   const dsn = process.env.SENTRY_DSN;
@@ -12,52 +11,6 @@ function initSentry(strapi: Core.Strapi) {
   });
   strapi.log.info('[bootstrap] Sentry initialised');
 }
-
-/**
- * Content-type UIDs whose publish/update/delete events should flush the
- * API response cache. Add new UIDs here as new content types are created.
- */
-const CACHED_UIDS = [
-  'api::article.article',
-  'api::author.author',
-  'api::category.category',
-  'api::about.about',
-  'api::global.global',
-  'api::career.career',
-  'api::hero-slider.hero-slider',
-];
-
-function registerCacheInvalidation(strapi: Core.Strapi) {
-  // 1. DB-level lifecycles: catch bulk operations, unpublish via DB, etc.
-  for (const uid of CACHED_UIDS) {
-    strapi.db.lifecycles.subscribe({
-      models: [uid],
-      async afterCreate() { await flushApiCache(); },
-      async afterUpdate() { await flushApiCache(); },
-      async afterDelete() { await flushApiCache(); },
-    });
-  }
-
-  strapi.documents.use(async (context: any, next: () => Promise<any>) => {
-    const result = await next();
-
-    const invalidatingActions = ['publish', 'unpublish', 'discardDraft', 'create', 'update', 'delete'];
-    if (
-      invalidatingActions.includes(context.action) &&
-      CACHED_UIDS.includes(context.uid)
-    ) {
-      await flushApiCache();
-      strapi.log.debug(
-        `[cache] Flushed API cache after document.${context.action} on ${context.uid}`
-      );
-    }
-
-    return result;
-  });
-
-  strapi.log.info('[bootstrap] Redis cache invalidation hooks registered (DB + Document Service)');
-}
-
 
 /**
  * Permissions map applied to the `public` role on every boot.
@@ -235,7 +188,6 @@ export default {
       name: 'Đối tác Malaysia',
       description: 'Xem hồ sơ và chứng chỉ Halal (chỉ đọc)',
     });
-    registerCacheInvalidation(strapi);
     await syncI18nLocales(strapi);
   },
 };

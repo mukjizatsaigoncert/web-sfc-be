@@ -8,15 +8,15 @@
  * numeric id, not just their own).
  *
  * "Owns" means one of:
- *   - the request carries the one-time upload token minted by
+ *   - the request carries the signed upload token minted by
  *     certification-application's create() for this exact id (covers
  *     anonymous submissions — no account required to attach documents), or
  *   - the request is authenticated and that user is the entry's applicant.
  *
- * The token is single-use (deleted on success) and expires after 5 minutes,
- * so it only works as a short window right after create().
+ * The token is HMAC-signed and expires after 5 minutes, so it only works as
+ * a short window right after create() (see src/utils/upload-token.ts).
  */
-import { getRedisClient, UPLOAD_TOKEN_PREFIX } from './redis-cache';
+import { verifyUploadToken } from '../utils/upload-token';
 
 const ALLOWED_REF = 'api::certification-application.certification-application';
 
@@ -31,16 +31,8 @@ export default (_config: unknown, { strapi }: { strapi: any }) => {
 
       let authorized = false;
 
-      if (uploadToken) {
-        const redis = getRedisClient();
-        if (redis) {
-          const key = `${UPLOAD_TOKEN_PREFIX}${refId}`;
-          const stored = await redis.get(key);
-          if (stored && stored === uploadToken) {
-            await redis.del(key); // single-use
-            authorized = true;
-          }
-        }
+      if (uploadToken && verifyUploadToken(refId, uploadToken)) {
+        authorized = true;
       }
 
       if (!authorized && ctx.state.user?.id) {

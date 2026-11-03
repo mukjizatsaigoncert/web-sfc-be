@@ -15,19 +15,19 @@
  *
  *   Anonymous submissions (no login) still need a way to attach documents
  *   without letting anyone else attach files to their entry by guessing its
- *   id — so a one-time upload token is minted here, stored in Redis for 5
- *   minutes, and returned in the response. src/middlewares/restrict-upload.ts
- *   requires either this token or matching applicant ownership before
- *   allowing POST /api/upload to proceed (IDOR fix).
+ *   id — so a signed, 5-minute upload token is minted here (see
+ *   src/utils/upload-token.ts) and returned in the response.
+ *   src/middlewares/restrict-upload.ts requires either this token or
+ *   matching applicant ownership before allowing POST /api/upload to
+ *   proceed (IDOR fix).
  * - me: returns only the current applicant's own submissions.
  * - partnerList: read-only, Halal-only feed for the Malaysia-partner role
  *   (see backend-halal/src/index.ts PARTNER_MALAYSIA_PERMISSIONS) — no
  *   other role is granted this action.
  */
 import { factories } from '@strapi/strapi';
-import crypto from 'crypto';
 import { verifyRecaptcha } from '../../../utils/recaptcha';
-import { getRedisClient, UPLOAD_TOKEN_PREFIX, UPLOAD_TOKEN_TTL_SECONDS } from '../../../middlewares/redis-cache';
+import { mintUploadToken } from '../../../utils/upload-token';
 
 export default factories.createCoreController(
   'api::certification-application.certification-application',
@@ -72,12 +72,7 @@ export default factories.createCoreController(
       }
 
       if (response?.data?.id) {
-        const redis = getRedisClient();
-        if (redis) {
-          const uploadToken = crypto.randomBytes(24).toString('hex');
-          await redis.setex(`${UPLOAD_TOKEN_PREFIX}${response.data.id}`, UPLOAD_TOKEN_TTL_SECONDS, uploadToken);
-          response.meta = { ...response.meta, uploadToken };
-        }
+        response.meta = { ...response.meta, uploadToken: mintUploadToken(response.data.id) };
       }
 
       return response;

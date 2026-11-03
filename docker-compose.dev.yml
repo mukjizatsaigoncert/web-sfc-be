@@ -12,10 +12,6 @@ services:
     ports:
       - "5433:5432"
 
-  redis:
-    ports:
-      - "6379:6379"
-
   backend:
     build:
       target: development
@@ -30,8 +26,6 @@ services:
       # Polling makes edits from Windows/macOS bind mounts reliable.
       CHOKIDAR_USEPOLLING: "true"
       CHOKIDAR_INTERVAL: "500"
-      # Disable Redis cache in dev if you prefer (remove or set to "false" to enable)
-      REDIS_CACHE_DISABLED: "false"
       # The browser reaches the dev frontend through the host-mapped port.
       CLIENT_URL: ${NEXT_PUBLIC_SITE_URL:-http://localhost:3001}
 

@@ -6,8 +6,8 @@
  *   via `restrictedAccess: true`, so it is safe to ship in production.
  *
  * - upload: Defaults to local disk storage in development.
- *   In production set R2_* env vars to switch to Cloudflare R2
- *   (S3-compatible, served via a custom R2.dev or custom domain).
+ *   In production set MINIO_* env vars to switch to a self-hosted MinIO
+ *   (S3-compatible) instance.
  *
  * - i18n: Enables multi-language content. Vietnamese (vi) is the default
  *   locale. All localizable content types should have i18n enabled in
@@ -15,29 +15,28 @@
  */
 export default ({ env }: { env: any }) => {
   // ── Upload provider ──────────────────────────────────────────────────────
-  // Use Cloudflare R2 when R2_ACCESS_KEY_ID is present (production).
+  // Use MinIO when MINIO_ACCESS_KEY is present (production).
   // Falls back to local disk otherwise (dev / CI).
-  const r2AccountId   = env('R2_ACCOUNT_ID', '');
-  const r2AccessKey   = env('R2_ACCESS_KEY_ID', '');
-  const r2SecretKey   = env('R2_SECRET_ACCESS_KEY', '');
-  const r2Bucket      = env('R2_BUCKET', 'halal-uploads');
-  const r2PublicUrl   = env('R2_PUBLIC_URL', '');   // e.g. https://uploads.halalsgm.vn
-  const useR2         = Boolean(r2AccessKey && r2SecretKey && r2AccountId);
+  const minioEndpoint  = env('MINIO_ENDPOINT', '');
+  const minioAccessKey = env('MINIO_ACCESS_KEY', '');
+  const minioSecretKey = env('MINIO_SECRET_KEY', '');
+  const minioBucket    = env('MINIO_BUCKET', 'halal-uploads');
+  const minioPublicUrl = env('MINIO_PUBLIC_URL', '');   // e.g. https://uploads.halalsgm.vn
+  const useMinio        = Boolean(minioEndpoint && minioAccessKey && minioSecretKey);
 
-  const uploadConfig = useR2
+  const uploadConfig = useMinio
     ? {
         provider: 'aws-s3',
         providerOptions: {
           credentials: {
-            accessKeyId:     r2AccessKey,
-            secretAccessKey: r2SecretKey,
+            accessKeyId:     minioAccessKey,
+            secretAccessKey: minioSecretKey,
           },
-          // Cloudflare R2 S3-compatible endpoint
-          endpoint: `https://${r2AccountId}.r2.cloudflarestorage.com`,
-          region: 'auto',
+          endpoint: minioEndpoint,
+          region: 'us-east-1', // ignored by MinIO, required by the S3 SDK
+          forcePathStyle: true, // MinIO serves buckets as /<bucket>/<key>, not <bucket>.<host>
           params: {
-            ACL:    'public-read',
-            Bucket: r2Bucket,
+            Bucket: minioBucket,
           },
         },
         actionOptions: {
@@ -55,13 +54,13 @@ export default ({ env }: { env: any }) => {
     upload: {
       config: {
         ...uploadConfig,
-        // Rewrite URLs so the browser fetches from the public R2/custom domain
+        // Rewrite URLs so the browser fetches from the public MinIO domain
         // instead of the internal Strapi origin.
-        ...(useR2 && r2PublicUrl
+        ...(useMinio && minioPublicUrl
           ? {
               providerOptions: {
                 ...(uploadConfig as any).providerOptions,
-                baseUrl: r2PublicUrl,
+                baseUrl: minioPublicUrl,
               },
             }
           : {}),

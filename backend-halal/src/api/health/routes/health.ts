@@ -3,7 +3,7 @@
  * uptime monitors (e.g. UptimeRobot) can probe the service.
  *
  * /api/health         — liveness  (Docker healthcheck)
- * /api/health/ready   — readiness (DB + Redis)
+ * /api/health/ready   — readiness (DB)
  * /api/health/metrics — internal metrics (protected by METRICS_TOKEN or localhost)
  */
 export default {
